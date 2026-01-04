@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alok</title>SnapCode: Client-Side AI Designer</title>
+    
+    <!-- Tailwind CSS (Styling) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- FontAwesome (Icons) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Fira+Code:wght@400&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #e2e8f0; }
+        .code-font { font-family: 'Fira Code', monospace; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+        /* Loader Animation */
+        .loader {
+            border: 4px solid #1e293b;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Pulse for Voice Recording */
+        .pulse-ring {
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            animation: pulse-red 1.5s infinite;
+        }
+        @keyframes pulse-red {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- API Key Modal (Shown ONLY if default key is missing) -->
+    <div id="apiKeyModal" class="fixed inset-0 bg-black/90 z-[60] flex items-center justify-center hidden">
+        <div class="bg-gray-800 p-8 rounded-xl shadow-2xl w-full max-w-md border border-gray-700">
+            <h2 class="text-xl font-bold mb-4 text-white">Setup API</h2>
+            <p class="text-sm text-gray-400 mb-4">No default key found. Enter your key to continue.</p>
+            <input type="password" id="apiKeyInput" placeholder="Paste API Key here..." class="w-full bg-gray-900 border border-gray-600 rounded p-3 text-white mb-4 focus:border-blue-500 outline-none">
+            <button onclick="saveApiKey()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 rounded transition">Start Designing</button>
+            <p class="text-xs text-center mt-4 text-gray-500"><a href="https://aistudio.google.com/" target="_blank" class="underline hover:text-blue-400">Get API Key Here</a></p>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="h-16 bg-gray-900 border-b border-gray-800 flex items-center justify-between px-6 shrink-0">
+        <div class="flex items-center gap-2">
+            <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded flex items-center justify-center">
+                <i class="fa-solid fa-pen-nib text-white text-sm"></i>
+            </div>
+            <h1 class="font-bold text-lg tracking-tight">SnapCode AI<span class="text-blue-400">Sketch</span></h1>
+        </div>
+        <div class="flex items-center gap-4">
+            <button onclick="clearApiKey()" class="text-xs text-gray-500 hover:text-white transition">Reset Key</button>
+            <button onclick="downloadCode()" class="bg-gray-800 hover:bg-gray-700 text-white px-4 py-2 rounded-md text-sm border border-gray-700 transition flex items-center gap-2">
+                <i class="fa-solid fa-download"></i> Export HTML
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex flex-1 overflow-hidden">
+        
+        <!-- SIDEBAR (Controls) -->
+        <div class="w-80 bg-gray-900 border-r border-gray-800 flex flex-col p-4 overflow-y-auto shrink-0">
+            
+            <!-- Upload Section -->
+            <div class="mb-6">
+                <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 block">1. Sketch Upload</label>
+                <div class="border-2 border-dashed border-gray-700 rounded-xl p-6 text-center hover:border-blue-500 hover:bg-gray-800/50 transition cursor-pointer relative group">
+                    <input type="file" id="imageInput" accept="image/*" class="absolute inset-0 opacity-0 cursor-pointer z-10" onchange="handleImageUpload(this)">
+                    <div id="uploadPlaceholder">
+                        <i class="fa-solid fa-image text-3xl text-gray-600 mb-2 group-hover:text-blue-400 transition"></i>
+                        <p class="text-xs text-gray-500">Drop sketch or click to upload</p>
+                    </div>
+                    <img id="previewImg" class="w-full rounded hidden shadow-lg object-contain max-h-40">
+                </div>
+                
+                <button id="generateBtn" onclick="generateCode('sketch')" class="w-full mt-3 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white font-semibold py-2.5 rounded-lg shadow-lg transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                    <i class="fa-solid fa-wand-magic-sparkles mr-2"></i> Generate UI
+                </button>
+            </div>
+
+            <!-- Voice/Edit Section -->
+            <div class="mt-4 pt-6 border-t border-gray-800">
+                <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 block">2. Refine Design</label>
+                <div class="relative">
+                    <textarea id="promptInput" rows="4" class="w-full bg-gray-800 border border-gray-700 rounded-lg p-3 text-sm text-white focus:border-blue-500 outline-none resize-none" placeholder="E.g., 'Change the background to dark mode' or 'Make buttons rounded'"></textarea>
+                    
+                    <button id="micBtn" onclick="toggleVoice()" class="absolute bottom-2 right-2 p-2 rounded-full text-gray-400 hover:text-white hover:bg-gray-700 transition" title="Voice Input">
+                        <i class="fa-solid fa-microphone"></i>
+                    </button>
+                </div>
+                <button onclick="generateCode('edit')" class="w-full mt-3 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white font-medium py-2 rounded-lg transition text-sm">
+                    Update Code
+                </button>
+            </div>
+
+            <div class="mt-auto pt-6 text-center">
+                <div class="text-[10px] text-gray-600">Powered by Gemini 1.5 Flash</div>
+            </div>
+        </div>
+
+        <!-- RIGHT PANEL (Preview & Code) -->
+        <div class="flex-1 flex flex-col relative bg-gray-950">
+            
+            <!-- Tabs -->
+            <div class="h-10 bg-gray-900 border-b border-gray-800 flex items-center px-2">
+                <button onclick="setTab('preview')" id="tabPreview" class="px-4 h-full text-sm border-b-2 border-blue-500 text-blue-400 font-medium transition">Live Preview</button>
+                <button onclick="setTab('code')" id="tabCode" class="px-4 h-full text-sm border-b-2 border-transparent text-gray-500 hover:text-gray-300 transition">HTML Code</button>
+                
+                <!-- AR Toggle Mockup -->
+                <div class="ml-auto flex items-center gap-2 mr-2">
+                   <button class="text-xs bg-gray-800 hover:bg-gray-700 px-2 py-1 rounded text-gray-400"><i class="fa-solid fa-mobile-screen mr-1"></i> Mobile View</button>
+                </div>
+            </div>
+
+            <!-- Preview Area -->
+            <div id="previewContainer" class="flex-1 relative bg-white">
+                <iframe id="previewFrame" class="w-full h-full border-none"></iframe>
+            </div>
+
+            <!-- Code Area -->
+            <div id="codeContainer" class="flex-1 relative hidden bg-[#0d1117]">
+                <textarea id="codeEditor" class="w-full h-full bg-transparent text-[#e6edf3] p-6 code-font text-sm outline-none resize-none" spellcheck="false" oninput="manualCodeUpdate()"></textarea>
+            </div>
+
+            <!-- Loading Overlay -->
+            <div id="loadingOverlay" class="absolute inset-0 bg-black/80 backdrop-blur-sm z-50 flex flex-col items-center justify-center hidden">
+                <div class="loader mb-4"></div>
+                <h3 class="text-xl font-bold text-white">API is thinking...</h3>
+                <p class="text-gray-400 text-sm mt-1" id="loadingText">Processing your sketch</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // =========================================================
+        // 👇👇 PASTE YOUR API KEY HERE 👇👇
+        // =========================================================
+        const DEFAULT_API_KEY = "PASTE_YOUR_API_KEY_HERE";
+        // =========================================================
+
+        let API_KEY = DEFAULT_API_KEY && DEFAULT_API_KEY !== "PASTE_YOUR_GEMINI_API_KEY_HERE" 
+                      ? DEFAULT_API_KEY 
+                      : localStorage.getItem('gemini_api_key');
+
+        let currentImageBase64 = null;
+        let recognition = null;
+        let isListening = false;
+        let currentCode = `
+            <div class="flex items-center justify-center h-screen bg-gray-100 text-gray-500">
+                <div class="text-center">
+                    <h1 class="text-2xl font-bold mb-2">Ready to Design</h1>
+                    <p>Upload a sketch to generate your website.</p>
+                </div>
+            </div>
+        `;
+
+        // --- Initialization ---
+        window.onload = () => {
+            // Only show modal if no default key and no local storage key
+            if (!API_KEY) {
+                document.getElementById('apiKeyModal').classList.remove('hidden');
+            }
+            updatePreview(currentCode);
+            setupSpeechRecognition();
+        };
+
+        function saveApiKey() {
+            const input = document.getElementById('apiKeyInput').value;
+            if (input.trim().length > 10) {
+                localStorage.setItem('gemini_api_key', input);
+                API_KEY = input;
+                document.getElementById('apiKeyModal').classList.add('hidden');
+            } else {
+                alert("Please enter a valid API Key");
+            }
+        }
+
+        function clearApiKey() {
+            localStorage.removeItem('gemini_api_key');
+            location.reload();
+        }
+
+        // --- Image Handling ---
+        function handleImageUpload(input) {
+            const file = input.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    currentImageBase64 = e.target.result;
+                    // UI Updates
+                    const img = document.getElementById('previewImg');
+                    img.src = currentImageBase64;
+                    img.classList.remove('hidden');
+                    document.getElementById('uploadPlaceholder').classList.add('hidden');
+                    document.getElementById('generateBtn').disabled = false;
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // --- Gemini API Logic ---
+        async function generateCode(mode) {
+            if (!API_KEY) return alert("API Key missing");
+
+            const loading = document.getElementById('loadingOverlay');
+            const promptInput = document.getElementById('promptInput').value;
+            
+            loading.classList.remove('hidden');
+            document.getElementById('loadingText').innerText = mode === 'sketch' ? "Converting sketch to code..." : "Refining design...";
+
+            const systemPrompt = `
+                You are an expert Frontend Developer.
+                Task: Create a single HTML file containing Tailwind CSS (via CDN) and FontAwesome (via CDN).
+                1. STRICTLY OUTPUT ONLY HTML CODE. No markdown, no \`\`\` tags, no explanations.
+                2. Make the design responsive and modern.
+                3. If provided an image, replicate the layout visually.
+                4. If provided existing code and an instruction, modify the code accordingly.
+            `;
+
+            let requestBody = {
+                contents: []
+            };
+
+            if (mode === 'sketch') {
+                // Sketch to Code: System Prompt + Image + Instruction
+                const base64Data = currentImageBase64.split(',')[1];
+                requestBody.contents.push({
+                    parts: [
+                        { text: systemPrompt + " Turn this sketch into a working HTML website." },
+                        { inline_data: { mime_type: "image/jpeg", data: base64Data } }
+                    ]
+                });
+            } else {
+                // Edit Code: System Prompt + Current Code + Instruction
+                const instruction = promptInput || "Improve the design";
+                requestBody.contents.push({
+                    parts: [
+                        { text: systemPrompt },
+                        { text: `CURRENT CODE: ${currentCode}` },
+                        { text: `USER INSTRUCTION: ${instruction}` }
+                    ]
+                });
+            }
+
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                });
+
+                const data = await response.json();
+                
+                if (data.error) {
+                    throw new Error(data.error.message);
+                }
+
+                let generatedText = data.candidates[0].content.parts[0].text;
+                
+                // Cleanup Markdown if Gemini adds it
+                generatedText = generatedText.replace(/```html/g, '').replace(/```/g, '');
+                
+                currentCode = generatedText;
+                updatePreview(currentCode);
+                
+                // Clear inputs
+                if(mode === 'edit') document.getElementById('promptInput').value = "";
+
+            } catch (error) {
+                console.error(error);
+                alert("AI Error: " + error.message);
+            } finally {
+                loading.classList.add('hidden');
+            }
+        }
+
+        // --- UI Logic ---
+        function updatePreview(code) {
+            const frame = document.getElementById('previewFrame');
+            const editor = document.getElementById('codeEditor');
+            
+            frame.srcdoc = code;
+            editor.value = code;
+        }
+
+        function manualCodeUpdate() {
+            const editor = document.getElementById('codeEditor');
+            currentCode = editor.value;
+        }
+
+        function setTab(tab) {
+            const previewContainer = document.getElementById('previewContainer');
+            const codeContainer = document.getElementById('codeContainer');
+            const tabPreview = document.getElementById('tabPreview');
+            const tabCode = document.getElementById('tabCode');
+
+            if (tab === 'preview') {
+                previewContainer.classList.remove('hidden');
+                codeContainer.classList.add('hidden');
+                tabPreview.classList.add('text-blue-400', 'border-blue-500');
+                tabPreview.classList.remove('text-gray-500', 'border-transparent');
+                tabCode.classList.remove('text-blue-400', 'border-blue-500');
+                tabCode.classList.add('text-gray-500', 'border-transparent');
+                
+                // Refresh preview with latest manual edits
+                document.getElementById('previewFrame').srcdoc = currentCode;
+            } else {
+                previewContainer.classList.add('hidden');
+                codeContainer.classList.remove('hidden');
+                tabCode.classList.add('text-blue-400', 'border-blue-500');
+                tabCode.classList.remove('text-gray-500', 'border-transparent');
+                tabPreview.classList.remove('text-blue-400', 'border-blue-500');
+                tabPreview.classList.add('text-gray-500', 'border-transparent');
+            }
+        }
+
+        function downloadCode() {
+            const blob = new Blob([currentCode], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'gemini-design.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        // --- Voice Recognition ---
+        function setupSpeechRecognition() {
+            if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                recognition = new SpeechRecognition();
+                recognition.continuous = false;
+                recognition.interimResults = false;
+
+                recognition.onstart = () => {
+                    isListening = true;
+                    const btn = document.getElementById('micBtn');
+                    btn.classList.add('text-red-500', 'pulse-ring');
+                    btn.classList.remove('text-gray-400');
+                };
+
+                recognition.onend = () => {
+                    isListening = false;
+                    const btn = document.getElementById('micBtn');
+                    btn.classList.remove('text-red-500', 'pulse-ring');
+                    btn.classList.add('text-gray-400');
+                };
+
+                recognition.onresult = (event) => {
+                    const transcript = event.results[0][0].transcript;
+                    const input = document.getElementById('promptInput');
+                    input.value = (input.value ? input.value + " " : "") + transcript;
+                };
+            } else {
+                document.getElementById('micBtn').style.display = 'none';
+                console.warn("Voice recognition not supported in this browser");
+            }
+        }
+
+        function toggleVoice() {
+            if (!recognition) return alert("Voice not supported");
+            if (isListening) {
+                recognition.stop();
+            } else {
+                recognition.start();
+            }
+        }
+    </script>
+</body>
+</html>
